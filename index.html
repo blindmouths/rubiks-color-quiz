@@ -82,9 +82,9 @@
 <body>
 
   <h1>Rubik's Cube Color Trainer</h1>
-  <p class="subtitle">Identify the color of the <strong>glowing cyan</strong> face. (Drag cube to inspect)</p>
+  <p class="subtitle">Identify the color of the <strong>highlighted (?)</strong> face.</p>
 
-  <canvas id="cubeCanvas" width="400" height="400"></canvas>
+  <canvas id="cubeCanvas" width="420" height="420"></canvas>
   <div id="feedback"></div>
 
   <div class="buttons">
@@ -113,14 +113,19 @@
       { name: 'Blue',   rgb: '0, 69, 173',    verts: [5, 4, 7, 6] }  // Back (-Z)
     ];
 
-    // 8 vertices of a unit cube
     const BASE_VERTS = [
       [-1, -1,  1], [ 1, -1,  1], [ 1,  1,  1], [-1,  1,  1],
       [-1, -1, -1], [ 1, -1, -1], [ 1,  1, -1], [-1,  1, -1]
     ];
 
+    const EDGES = [
+      [0,1],[1,2],[2,3],[3,0], // Front
+      [4,5],[5,6],[6,7],[7,4], // Back
+      [0,4],[1,5],[2,6],[3,7]  // Connectors
+    ];
+
     let rotX = 0.5, rotY = 0.5, rotZ = 0.2;
-    let faceStates = []; // 'colored', 'target', 'neutral', or 'revealed'
+    let faceStates = [];
     let targetIdx = 0;
     let targetAnswer = '';
     let streak = 0;
@@ -147,76 +152,143 @@
         return 'neutral';
       });
 
-      // Randomize cube orientation each turn
-      rotX = Math.random() * Math.PI * 2;
-      rotY = Math.random() * Math.PI * 2;
-      rotZ = Math.random() * Math.PI * 2;
+      // Pick a random isometric-style angle so all 6 faces are always clearly visible
+      // without any face eclipsing another flat-on
+      const signX = Math.random() < 0.5 ? 1 : -1;
+      const signY = Math.random() < 0.5 ? 1 : -1;
+      rotX = signX * (0.42 + Math.random() * 0.22); // ~24° to 37° tilt
+      rotY = signY * (0.55 + Math.random() * 0.35); // ~31° to 51° turn
+      rotZ = Math.random() * Math.PI * 2;           // Full 360° roll
 
       draw();
     }
 
     function rotatePoint([x, y, z]) {
-      // Rotate X
       let y1 = y * Math.cos(rotX) - z * Math.sin(rotX);
       let z1 = y * Math.sin(rotX) + z * Math.cos(rotX);
-      // Rotate Y
+
       let x2 = x * Math.cos(rotY) + z1 * Math.sin(rotY);
       let z2 = -x * Math.sin(rotY) + z1 * Math.cos(rotY);
-      // Rotate Z
+
       let x3 = x2 * Math.cos(rotZ) - y1 * Math.sin(rotZ);
       let y3 = x2 * Math.sin(rotZ) + y1 * Math.cos(rotZ);
       return [x3, y3, z2];
     }
 
+    function project([x, y, z]) {
+      const fov = 450 / (4.8 - z);
+      return {
+        x: canvas.width / 2 + x * fov,
+        y: canvas.height / 2 - y * fov,
+        z: z
+      };
+    }
+
+    // Shrinks a face quad toward its center to create a clean inner sticker patch
+    function getInsetQuad(vertIndices, scale) {
+      const pts = vertIndices.map(i => BASE_VERTS[i]);
+      const center = [0, 1, 2].map(axis =>
+        pts.reduce((sum, p) => sum + p[axis], 0) / 4
+      );
+      return pts.map(p => [
+        center[0] + (p[0] - center[0]) * scale,
+        center[1] + (p[1] - center[1]) * scale,
+        center[2] + (p[2] - center[2]) * scale
+      ]);
+    }
+
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      const transformed = BASE_VERTS.map(rotatePoint);
-      const projected = transformed.map(([x, y, z]) => {
-        const fov = 420 / (4.5 - z);
-        return {
-          x: canvas.width / 2 + x * fov,
-          y: canvas.height / 2 - y * fov,
-          z: z
-        };
-      });
+      const transformedVerts = BASE_VERTS.map(rotatePoint);
+      const projectedVerts = transformedVerts.map(project);
 
-      // Sort faces from back to front (painter's algorithm) so transparency blends cleanly
+      // Sort faces back-to-front
       const renderOrder = FACES.map((face, idx) => {
-        const avgZ = face.verts.reduce((sum, vIdx) => sum + transformed[vIdx][2], 0) / 4;
+        const avgZ = face.verts.reduce((sum, vIdx) => sum + transformedVerts[vIdx][2], 0) / 4;
         return { face, idx, avgZ };
       }).sort((a, b) => a.avgZ - b.avgZ);
 
+      // 1. Draw back wireframe edges first (dashed & subtle)
+      for (const [a, b] of EDGES) {
+        const avgZ = (transformedVerts[a][2] + transformedVerts[b][2]) / 2;
+        if (avgZ < 0) {
+          ctx.beginPath();
+          ctx.setLineDash([5, 5]);
+          ctx.moveTo(projectedVerts[a].x, projectedVerts[a].y);
+          ctx.lineTo(projectedVerts[b].x, projectedVerts[b].y);
+          ctx.strokeStyle = 'rgba(244, 244, 245, 0.28)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+
+      // 2. Draw inner sticker patches back-to-front
       for (const item of renderOrder) {
-        const { face, idx } = item;
+        const { face, idx, avgZ } = item;
         const state = faceStates[idx];
-        const pts = face.verts.map(vIdx => projected[vIdx]);
+        const isFront = avgZ > 0;
+
+        // Subtle glass tint on the full face
+        const fullPts = face.verts.map(vIdx => projectedVerts[vIdx]);
+        ctx.beginPath();
+        ctx.moveTo(fullPts[0].x, fullPts[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(fullPts[i].x, fullPts[i].y);
+        ctx.closePath();
+        ctx.fillStyle = isFront ? 'rgba(255, 255, 255, 0.03)' : 'rgba(255, 255, 255, 0.015)';
+        ctx.fill();
+
+        if (state === 'neutral') continue;
+
+        // Inner sticker quad (56% of face size so it doesn't crowd the edges)
+        const sticker3D = getInsetQuad(face.verts, 0.56).map(rotatePoint);
+        const sticker2D = sticker3D.map(project);
 
         ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.moveTo(sticker2D[0].x, sticker2D[0].y);
+        for (let i = 1; i < 4; i++) ctx.lineTo(sticker2D[i].x, sticker2D[i].y);
         ctx.closePath();
 
         if (state === 'colored' || state === 'revealed') {
-          ctx.fillStyle = `rgba(${face.rgb}, 0.78)`;
-          ctx.strokeStyle = 'rgba(244, 244, 245, 0.7)';
-          ctx.lineWidth = 2;
+          ctx.fillStyle = `rgba(${face.rgb}, ${isFront ? 0.92 : 0.72})`;
+          ctx.fill();
+          ctx.strokeStyle = isFront ? 'rgba(255, 255, 255, 0.85)' : 'rgba(255, 255, 255, 0.45)';
+          ctx.lineWidth = isFront ? 2 : 1.5;
+          ctx.stroke();
         } else if (state === 'target') {
-          ctx.fillStyle = 'rgba(0, 255, 255, 0.35)';
-          ctx.strokeStyle = '#00ffff';
-          ctx.lineWidth = 4;
-        } else {
-          ctx.fillStyle = 'rgba(113, 113, 122, 0.14)';
-          ctx.strokeStyle = 'rgba(244, 244, 245, 0.35)';
-          ctx.lineWidth = 1.5;
-        }
+          ctx.fillStyle = `rgba(236, 72, 153, ${isFront ? 0.38 : 0.26})`;
+          ctx.fill();
+          ctx.strokeStyle = '#f472b6';
+          ctx.lineWidth = isFront ? 3 : 2.5;
+          ctx.stroke();
 
-        ctx.fill();
-        ctx.stroke();
+          // Draw '?' in the center of the target sticker
+          const cx = sticker2D.reduce((s, p) => s + p.x, 0) / 4;
+          const cy = sticker2D.reduce((s, p) => s + p.y, 0) / 4;
+          ctx.fillStyle = '#fdf2f8';
+          ctx.font = `bold ${isFront ? 20 : 16}px system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('?', cx, cy);
+        }
+      }
+
+      // 3. Draw front wireframe edges on top (solid & crisp)
+      for (const [a, b] of EDGES) {
+        const avgZ = (transformedVerts[a][2] + transformedVerts[b][2]) / 2;
+        if (avgZ >= 0) {
+          ctx.beginPath();
+          ctx.moveTo(projectedVerts[a].x, projectedVerts[a].y);
+          ctx.lineTo(projectedVerts[b].x, projectedVerts[b].y);
+          ctx.strokeStyle = 'rgba(244, 244, 245, 0.75)';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
       }
     }
 
-    // Drag-to-rotate support (mouse & touch)
+    // Optional drag-to-rotate still works if you ever want it
     let isDragging = false;
     let lastX = 0, lastY = 0;
 

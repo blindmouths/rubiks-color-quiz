@@ -66,17 +66,18 @@
       transition: transform 0.1s;
     }
     button:hover { transform: scale(1.03); }
-    button:active { transform: scale(0.97); }
+    button:active, button.pressed { transform: scale(0.95); }
+    .key-hint {
+      font-size: 0.78rem;
+      opacity: 0.75;
+      font-weight: normal;
+    }
     .btn-White  { background-color: #ffffff; color: #18181b; }
     .btn-Yellow { background-color: #ffd500; color: #18181b; }
     .btn-Green  { background-color: #009b48; color: #ffffff; }
     .btn-Blue   { background-color: #0045ad; color: #ffffff; }
     .btn-Red    { background-color: #b90000; color: #ffffff; }
     .btn-Orange { background-color: #ff5900; color: #ffffff; }
-    #score {
-      color: #a1a1aa;
-      font-size: 0.9rem;
-    }
   </style>
 </head>
 <body>
@@ -88,15 +89,13 @@
   <div id="feedback"></div>
 
   <div class="buttons">
-    <button class="btn-White" onclick="guess('White')">White</button>
-    <button class="btn-Yellow" onclick="guess('Yellow')">Yellow</button>
-    <button class="btn-Green" onclick="guess('Green')">Green</button>
-    <button class="btn-Blue" onclick="guess('Blue')">Blue</button>
-    <button class="btn-Red" onclick="guess('Red')">Red</button>
-    <button class="btn-Orange" onclick="guess('Orange')">Orange</button>
+    <button id="btn-White"  class="btn-White"  onclick="guess('White')">White <span class="key-hint">[W]</span></button>
+    <button id="btn-Yellow" class="btn-Yellow" onclick="guess('Yellow')">Yellow <span class="key-hint">[Y]</span></button>
+    <button id="btn-Green"  class="btn-Green"  onclick="guess('Green')">Green <span class="key-hint">[G]</span></button>
+    <button id="btn-Blue"   class="btn-Blue"   onclick="guess('Blue')">Blue <span class="key-hint">[B]</span></button>
+    <button id="btn-Red"    class="btn-Red"    onclick="guess('Red')">Red <span class="key-hint">[R]</span></button>
+    <button id="btn-Orange" class="btn-Orange" onclick="guess('Orange')">Orange <span class="key-hint">[O]</span></button>
   </div>
-
-  <div id="score">Streak: 0</div>
 
   <script>
     const canvas = document.getElementById('cubeCanvas');
@@ -124,11 +123,19 @@
       [0,4],[1,5],[2,6],[3,7]  // Connectors
     ];
 
+    const KEY_MAP = {
+      w: 'White',
+      y: 'Yellow',
+      g: 'Green',
+      b: 'Blue',
+      r: 'Red',
+      o: 'Orange'
+    };
+
     let rotX = 0.5, rotY = 0.5, rotZ = 0.2;
     let faceStates = [];
     let targetIdx = 0;
     let targetAnswer = '';
-    let streak = 0;
     let locked = false;
 
     function areAdjacent(i, j) {
@@ -152,13 +159,11 @@
         return 'neutral';
       });
 
-      // Pick a random isometric-style angle so all 6 faces are always clearly visible
-      // without any face eclipsing another flat-on
       const signX = Math.random() < 0.5 ? 1 : -1;
       const signY = Math.random() < 0.5 ? 1 : -1;
-      rotX = signX * (0.42 + Math.random() * 0.22); // ~24° to 37° tilt
-      rotY = signY * (0.55 + Math.random() * 0.35); // ~31° to 51° turn
-      rotZ = Math.random() * Math.PI * 2;           // Full 360° roll
+      rotX = signX * (0.42 + Math.random() * 0.22);
+      rotY = signY * (0.55 + Math.random() * 0.35);
+      rotZ = Math.random() * Math.PI * 2;
 
       draw();
     }
@@ -184,7 +189,6 @@
       };
     }
 
-    // Shrinks a face quad toward its center to create a clean inner sticker patch
     function getInsetQuad(vertIndices, scale) {
       const pts = vertIndices.map(i => BASE_VERTS[i]);
       const center = [0, 1, 2].map(axis =>
@@ -203,13 +207,12 @@
       const transformedVerts = BASE_VERTS.map(rotatePoint);
       const projectedVerts = transformedVerts.map(project);
 
-      // Sort faces back-to-front
       const renderOrder = FACES.map((face, idx) => {
         const avgZ = face.verts.reduce((sum, vIdx) => sum + transformedVerts[vIdx][2], 0) / 4;
         return { face, idx, avgZ };
       }).sort((a, b) => a.avgZ - b.avgZ);
 
-      // 1. Draw back wireframe edges first (dashed & subtle)
+      // 1. Back wireframe edges
       for (const [a, b] of EDGES) {
         const avgZ = (transformedVerts[a][2] + transformedVerts[b][2]) / 2;
         if (avgZ < 0) {
@@ -224,13 +227,12 @@
       }
       ctx.setLineDash([]);
 
-      // 2. Draw inner sticker patches back-to-front
+      // 2. Inner sticker patches
       for (const item of renderOrder) {
         const { face, idx, avgZ } = item;
         const state = faceStates[idx];
         const isFront = avgZ > 0;
 
-        // Subtle glass tint on the full face
         const fullPts = face.verts.map(vIdx => projectedVerts[vIdx]);
         ctx.beginPath();
         ctx.moveTo(fullPts[0].x, fullPts[0].y);
@@ -241,7 +243,6 @@
 
         if (state === 'neutral') continue;
 
-        // Inner sticker quad (56% of face size so it doesn't crowd the edges)
         const sticker3D = getInsetQuad(face.verts, 0.56).map(rotatePoint);
         const sticker2D = sticker3D.map(project);
 
@@ -257,24 +258,26 @@
           ctx.lineWidth = isFront ? 2 : 1.5;
           ctx.stroke();
         } else if (state === 'target') {
-          ctx.fillStyle = `rgba(236, 72, 153, ${isFront ? 0.38 : 0.26})`;
+          ctx.fillStyle = `rgba(161, 161, 170, ${isFront ? 0.34 : 0.24})`;
           ctx.fill();
-          ctx.strokeStyle = '#f472b6';
-          ctx.lineWidth = isFront ? 3 : 2.5;
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = isFront ? 'rgba(244, 244, 245, 0.95)' : 'rgba(244, 244, 245, 0.7)';
+          ctx.lineWidth = isFront ? 2.5 : 2;
           ctx.stroke();
+          ctx.restore();
 
-          // Draw '?' in the center of the target sticker
           const cx = sticker2D.reduce((s, p) => s + p.x, 0) / 4;
           const cy = sticker2D.reduce((s, p) => s + p.y, 0) / 4;
-          ctx.fillStyle = '#fdf2f8';
-          ctx.font = `bold ${isFront ? 20 : 16}px system-ui, sans-serif`;
+          ctx.fillStyle = '#ffffff';
+          ctx.font = `bold ${isFront ? 22 : 18}px system-ui, sans-serif`;
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText('?', cx, cy);
         }
       }
 
-      // 3. Draw front wireframe edges on top (solid & crisp)
+      // 3. Front wireframe edges
       for (const [a, b] of EDGES) {
         const avgZ = (transformedVerts[a][2] + transformedVerts[b][2]) / 2;
         if (avgZ >= 0) {
@@ -288,7 +291,6 @@
       }
     }
 
-    // Optional drag-to-rotate still works if you ever want it
     let isDragging = false;
     let lastX = 0, lastY = 0;
 
@@ -310,14 +312,26 @@
     window.addEventListener('touchmove', e => moveDrag(e.touches[0].clientX, e.touches[0].clientY));
     window.addEventListener('touchend', endDrag);
 
+    // Keyboard shortcut listener (W, Y, G, B, R, O)
+    window.addEventListener('keydown', e => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const colorName = KEY_MAP[e.key.toLowerCase()];
+      if (!colorName) return;
+
+      const btn = document.getElementById(`btn-${colorName}`);
+      if (btn) {
+        btn.classList.add('pressed');
+        setTimeout(() => btn.classList.remove('pressed'), 120);
+      }
+      guess(colorName);
+    });
+
     function guess(colorName) {
       if (locked) return;
       const feedbackEl = document.getElementById('feedback');
 
       if (colorName === targetAnswer) {
         locked = true;
-        streak++;
-        document.getElementById('score').textContent = `Streak: ${streak}`;
         feedbackEl.style.color = '#4ade80';
         feedbackEl.textContent = `Correct! That face is ${targetAnswer}.`;
 
@@ -326,8 +340,6 @@
 
         setTimeout(newTurn, 1100);
       } else {
-        streak = 0;
-        document.getElementById('score').textContent = `Streak: 0`;
         feedbackEl.style.color = '#f87171';
         feedbackEl.textContent = `Not ${colorName} — try again!`;
       }

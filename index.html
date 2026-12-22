@@ -100,7 +100,7 @@
 
   <div id="score">Streak: 0</div>
 
-  <!-- Load Three.js and OrbitControls -->
+  <!-- Full Three.js and OrbitControls CDN links -->
   <script src="https://cloudflare.com"></script>
   <script src="https://jsdelivr.net"></script>
 
@@ -141,7 +141,7 @@
     const materials = Array.from({ length: 6 }, () => new THREE.MeshBasicMaterial({
       transparent: true,
       side: THREE.DoubleSide,
-      depthWrite: false // Helps transparency render cleanly from all angles
+      depthWrite: false
     }));
 
     const cube = new THREE.Mesh(geometry, materials);

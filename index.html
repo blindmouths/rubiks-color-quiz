@@ -67,11 +67,6 @@
     }
     button:hover { transform: scale(1.03); }
     button:active, button.pressed { transform: scale(0.95); }
-    .key-hint {
-      font-size: 0.78rem;
-      opacity: 0.75;
-      font-weight: normal;
-    }
     .btn-White  { background-color: #ffffff; color: #18181b; }
     .btn-Yellow { background-color: #ffd500; color: #18181b; }
     .btn-Green  { background-color: #009b48; color: #ffffff; }
@@ -89,12 +84,12 @@
   <div id="feedback"></div>
 
   <div class="buttons">
-    <button id="btn-White"  class="btn-White"  onclick="guess('White')">White <span class="key-hint">[W]</span></button>
-    <button id="btn-Yellow" class="btn-Yellow" onclick="guess('Yellow')">Yellow <span class="key-hint">[Y]</span></button>
-    <button id="btn-Green"  class="btn-Green"  onclick="guess('Green')">Green <span class="key-hint">[G]</span></button>
-    <button id="btn-Blue"   class="btn-Blue"   onclick="guess('Blue')">Blue <span class="key-hint">[B]</span></button>
-    <button id="btn-Red"    class="btn-Red"    onclick="guess('Red')">Red <span class="key-hint">[R]</span></button>
-    <button id="btn-Orange" class="btn-Orange" onclick="guess('Orange')">Orange <span class="key-hint">[O]</span></button>
+    <button id="btn-White"  class="btn-White"  onclick="guess('White')">White</button>
+    <button id="btn-Yellow" class="btn-Yellow" onclick="guess('Yellow')">Yellow</button>
+    <button id="btn-Green"  class="btn-Green"  onclick="guess('Green')">Green</button>
+    <button id="btn-Blue"   class="btn-Blue"   onclick="guess('Blue')">Blue</button>
+    <button id="btn-Red"    class="btn-Red"    onclick="guess('Red')">Red</button>
+    <button id="btn-Orange" class="btn-Orange" onclick="guess('Orange')">Orange</button>
   </div>
 
   <script>
@@ -125,11 +120,14 @@
 
     const KEY_MAP = {
       w: 'White',
+      t: 'White',
       y: 'Yellow',
+      l: 'Yellow',
       g: 'Green',
       b: 'Blue',
       r: 'Red',
-      o: 'Orange'
+      o: 'Orange',
+      j: 'Orange'
     };
 
     let rotX = 0.5, rotY = 0.5, rotZ = 0.2;
@@ -312,7 +310,7 @@
     window.addEventListener('touchmove', e => moveDrag(e.touches[0].clientX, e.touches[0].clientY));
     window.addEventListener('touchend', endDrag);
 
-    // Keyboard shortcut listener (W, Y, G, B, R, O)
+    // Keyboard shortcuts (W/T, Y/L, G, B, R, O/J)
     window.addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const colorName = KEY_MAP[e.key.toLowerCase()];
